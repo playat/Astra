@@ -27,8 +27,8 @@ const META_KEY = "photos_metadata";
 let zCounter = 1;
 
 const usePhotoWall = defineStore("photoWall", () => {
-  const editing = ref(false);
   const photos = shallowRef<PhotoItem[]>([]);
+  const selectedId = ref<string | null>(null);
 
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   const saveMeta = (immediate = false) => {
@@ -50,8 +50,12 @@ const usePhotoWall = defineStore("photoWall", () => {
     setItem(TABLE, META_KEY, meta);
   };
 
-  const toggleEditing = () => {
-    editing.value = !editing.value;
+  const selectPhoto = (id: string) => {
+    selectedId.value = id;
+  };
+
+  const clearSelection = () => {
+    selectedId.value = null;
   };
 
   const addPhoto = async (file: File) => {
@@ -77,6 +81,7 @@ const usePhotoWall = defineStore("photoWall", () => {
     if (photo) {
       URL.revokeObjectURL(photo.url);
     }
+    if (selectedId.value === id) selectedId.value = null;
     photos.value = photos.value.filter((p) => p.id !== id);
     deleteData(TABLE, id);
     saveMeta(true);
@@ -132,9 +137,10 @@ const usePhotoWall = defineStore("photoWall", () => {
   loadPhotos();
 
   return {
-    editing,
     photos,
-    toggleEditing,
+    selectedId,
+    selectPhoto,
+    clearSelection,
     addPhoto,
     removePhoto,
     updatePhoto,

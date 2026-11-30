@@ -25,19 +25,6 @@
           </svg>
           重置布局
         </button>
-        <button
-          class="flex items-center gap-2 px-4 py-2 rounded-xl text-white text-sm transition-colors"
-          :class="photoWallStore.editing
-            ? 'bg-red-500/20 hover:bg-red-500/40 text-red-300'
-            : 'bg-green-500/20 hover:bg-green-500/40 text-green-300'"
-          @click="photoWallStore.toggleEditing()"
-        >
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-          </svg>
-          {{ photoWallStore.editing ? '关闭编辑' : '开启编辑' }}
-        </button>
         <input
           ref="fileInputRef"
           type="file"
@@ -52,8 +39,7 @@
     <div
       v-for="(photo, index) in photoWallStore.photos"
       :key="photo.id"
-      class="absolute select-none pointer-events-auto photo-anim"
-      :class="[photoWallStore.editing && 'cursor-grab active:cursor-grabbing']"
+      class="absolute select-none pointer-events-auto photo-anim photo-item cursor-grab active:cursor-grabbing"
       @animationstart="$event.currentTarget.classList.add('photo-anim-active')"
       @animationend="$event.currentTarget.classList.remove('photo-anim-active')"
       :style="{
@@ -64,11 +50,11 @@
         transformOrigin: 'center center',
         animationDelay: index < initialCount ? `${PHOTO_BASE_DELAY + index * PHOTO_STAGGER}s` : '0s',
       }"
-      @mousedown.left="photoWallStore.editing && onDragStart($event, photo)"
-      @touchstart.passive="photoWallStore.editing && onTouchStart($event, photo)"
-      @wheel.prevent="photoWallStore.editing && onWheel($event, photo)"
+      @mousedown.left="onDragStart($event, photo)"
+      @touchstart.passive="onTouchStart($event, photo)"
+      @wheel.prevent="onWheel($event, photo)"
       @dblclick="onDoubleClick(photo)"
-      @click.left.stop="photoWallStore.bringToFront(photo.id)"
+      @click.left.stop="onPhotoClick(photo)"
     >
         <img
           :src="photo.url"
@@ -76,10 +62,11 @@
           draggable="false"
         />
         <div
-          v-if="photoWallStore.editing"
+          v-if="photoWallStore.selectedId === photo.id"
           class="absolute w-6 h-6 bg-white/80 rounded-full flex items-center justify-center cursor-grab shadow-md hover:bg-white transition-colors"
           :style="{ top: `${-12 / photo.scale}px`, right: `${-12 / photo.scale}px`, scale: 1 / photo.scale }"
           @mousedown.left.stop="onRotateHandleStart($event, photo)"
+          @touchstart.stop.prevent="onRotateHandleTouchStart($event, photo)"
         >
           <svg class="w-3 h-3 text-gray-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <path d="M1 4v6h6" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
@@ -230,6 +217,42 @@ const onHandleEnd = () => {
   window.removeEventListener("mouseup", onHandleEnd);
 };
 
+const onRotateHandleTouchStart = (e: TouchEvent, photo: PhotoItem) => {
+  if (e.touches.length !== 1) return;
+  handlePhoto = photo;
+  handleStartX = e.touches[0].clientX;
+  handleStartRotation = photo.rotation;
+  window.addEventListener("touchmove", onHandleTouchMove, { passive: false });
+  window.addEventListener("touchend", onHandleTouchEnd);
+};
+
+const onHandleTouchMove = (e: TouchEvent) => {
+  if (!handlePhoto || e.touches.length !== 1) return;
+  e.preventDefault();
+  const dx = e.touches[0].clientX - handleStartX;
+  const newRotation = handleStartRotation + dx * 0.5;
+  handlePhoto.rotation = newRotation;
+  photoWallStore.updatePhoto(handlePhoto.id, { rotation: newRotation });
+};
+
+const onHandleTouchEnd = () => {
+  handlePhoto = null;
+  window.removeEventListener("touchmove", onHandleTouchMove);
+  window.removeEventListener("touchend", onHandleTouchEnd);
+};
+
+// --- Select ---
+const onPhotoClick = (photo: PhotoItem) => {
+  photoWallStore.bringToFront(photo.id);
+  photoWallStore.selectPhoto(photo.id);
+};
+
+const onDocumentClick = (e: MouseEvent) => {
+  const target = e.target;
+  if (target instanceof Element && target.closest(".photo-item")) return;
+  photoWallStore.clearSelection();
+};
+
 // --- Double Click Delete ---
 const onDoubleClick = (photo: PhotoItem) => {
   new CoverMessageBox({
@@ -243,10 +266,12 @@ const onDoubleClick = (photo: PhotoItem) => {
 
 onMounted(() => {
   document.addEventListener("mousemove", onMouseMove);
+  document.addEventListener("click", onDocumentClick);
 });
 
 onUnmounted(() => {
   document.removeEventListener("mousemove", onMouseMove);
+  document.removeEventListener("click", onDocumentClick);
   photoWallStore.dispose();
 });
 </script>
